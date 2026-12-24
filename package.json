@@ -9,7 +9,7 @@
     "node-forge": "^1.4.4",
     "js-yaml": "^5.6.0",
     "glob": "^13.0.1",
-    "webpack-dev-server": "^6.0.0",
+    "webpack-dev-server": "^6.4.1",
     "mdast-util-to-hast": "^13.2.1",
     "postcss": "^8.4.31",
     "on-headers": "^1.1.0"
@@ -19,7 +19,7 @@
     "node-forge": "^1.4.4",
     "js-yaml": "^5.6.0",
     "glob": "^13.0.1",
-    "webpack-dev-server": "^6.0.0",
+    "webpack-dev-server": "^6.4.1",
     "mdast-util-to-hast": "^13.2.1",
     "postcss": "^8.4.31",
     "on-headers": "^1.1.0"
@@ -104,7 +104,7 @@
     "style-loader": "^4.0.0",
     "vite": "^8.3.8",
     "vitest": "^5.1.0",
-    "webpack-dev-server": "^6.0.0"
+    "webpack-dev-server": "^6.4.1"
   },
   "scripts": {
     "preinstall": "node -e \"if (!/yarn/.test(process.env.npm_execpath || '')) { throw new Error('Please use yarn instead of npm'); }\"",
