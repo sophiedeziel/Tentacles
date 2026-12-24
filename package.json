@@ -11,7 +11,7 @@
     "glob": "^13.0.1",
     "webpack-dev-server": "^6.0.0",
     "mdast-util-to-hast": "^13.2.1",
-    "postcss": "^8.4.31",
+    "postcss": "^8.5.35",
     "on-headers": "^1.1.0"
   },
   "overrides": {
@@ -21,7 +21,7 @@
     "glob": "^13.0.1",
     "webpack-dev-server": "^6.0.0",
     "mdast-util-to-hast": "^13.2.1",
-    "postcss": "^8.4.31",
+    "postcss": "^8.5.35",
     "on-headers": "^1.1.0"
   },
   "dependencies": {
@@ -98,7 +98,7 @@
     "less": "^4.5.1",
     "less-loader": "^13.0.0",
     "mini-css-extract-plugin": "^2.10.1",
-    "postcss": "^8.4.31",
+    "postcss": "^8.5.35",
     "postcss-import": "^17.0.0",
     "sass-loader": "^17.0.0",
     "style-loader": "^4.0.0",
