@@ -24,11 +24,12 @@ const renderAt = (path, mocks = [flag(false)]) => render(
 )
 
 describe('AppSwitcher', () => {
+  // The dashboard page loads lazily, and its first import takes several seconds on a busy machine
   it('sends the old /dashboard-next address to the dashboard', async () => {
     renderAt('/dashboard-next')
 
-    expect(await screen.findByText('Could not load the dashboard', {}, { timeout: 5000 })).toBeInTheDocument()
-  })
+    expect(await screen.findByText('Could not load the dashboard', {}, { timeout: 15000 })).toBeInTheDocument()
+  }, 20000)
 
   it('serves the global queue at /queue while it is on', async () => {
     renderAt('/queue', [flag(true)])

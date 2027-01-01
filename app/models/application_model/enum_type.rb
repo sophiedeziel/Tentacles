@@ -31,7 +31,9 @@ class ApplicationModel
 
     #: (untyped other) -> bool
     def ==(other)
-      super && other.enum_class == enum_class
+      return false unless super
+
+      other.enum_class == enum_class
     end
 
     # The attribute's type in the RBIs that `bin/tapioca dsl` generates

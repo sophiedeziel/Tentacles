@@ -37,7 +37,9 @@ class ApplicationModel
 
     #: (untyped other) -> bool
     def ==(other)
-      super && other.element_type == element_type
+      return false unless super
+
+      other.element_type == element_type
     end
 
     # The attribute's type in the RBIs that `bin/tapioca dsl` generates

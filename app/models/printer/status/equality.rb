@@ -13,7 +13,7 @@ class Printer
       #: (untyped other) -> bool
       def ==(other)
         #: self as ApplicationModel
-        other.instance_of?(self.class) && other.attributes == attributes
+        self.class == other.class && attributes == other.attributes
       end
       alias eql? ==
 
