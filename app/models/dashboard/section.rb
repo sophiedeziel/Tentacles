@@ -74,13 +74,14 @@ module Dashboard
     #: { -> void } -> void
     def self.with_layout_lock(&block)
       name = connection.quote("#{connection.current_database}:#{LOCK_NAME}")
-      locked = connection.select_value("SELECT GET_LOCK(#{name}, #{LOCK_TIMEOUT})") == 1
+      # Uncached: inside a request the query cache would answer a second GET_LOCK or RELEASE_LOCK without running it
+      locked = connection.uncached { connection.select_value("SELECT GET_LOCK(#{name}, #{LOCK_TIMEOUT})") } == 1
       raise ActiveRecord::LockWaitTimeout, 'Timed out waiting for the dashboard layout' unless locked
 
       yield
     ensure
       # Released even if an interruption hit before `locked` was set: releasing a lock not held is a no-op
-      connection.select_value("SELECT RELEASE_LOCK(#{name})") if name
+      connection.uncached { connection.select_value("SELECT RELEASE_LOCK(#{name})") } if name
     end
     # rubocop:enable Naming/BlockForwarding
 

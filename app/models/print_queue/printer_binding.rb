@@ -44,7 +44,7 @@ module PrintQueue
 
     #: -> bool
     def dispatches?
-      previous = @previous
+      previous = @previous #: Printer?
       !previous.nil? && previous != printer
     end
   end

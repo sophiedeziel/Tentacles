@@ -110,7 +110,7 @@ RSpec.describe Dashboard::Section do
 
     def lock_free?
       name = connection.quote("#{connection.current_database}:dashboard_layout")
-      connection.select_value("SELECT IS_FREE_LOCK(#{name})") == 1
+      connection.uncached { connection.select_value("SELECT IS_FREE_LOCK(#{name})") } == 1
     end
 
     it "holds the database's named lock while the block runs and releases it when the block raises" do
@@ -120,6 +120,14 @@ RSpec.describe Dashboard::Section do
           raise 'boom'
         end
       end.to raise_error('boom')
+      expect(lock_free?).to be(true)
+    end
+
+    it 'takes the lock again in the same request, with the query cache on' do
+      connection.cache do
+        described_class.with_layout_lock { nil }
+        described_class.with_layout_lock { expect(lock_free?).to be(false) }
+      end
       expect(lock_free?).to be(true)
     end
 

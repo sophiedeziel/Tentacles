@@ -1,4 +1,4 @@
-FROM ruby:4.0.10-alpine AS build-env
+FROM ruby:4.1.0-alpine AS build-env
 
 ARG RAILS_ROOT=/usr/src/app
 
@@ -8,6 +8,7 @@ ENV RUBY_YJIT_ENABLE=1
 RUN apk add --update --no-cache \
   git \
   build-base \
+  linux-headers \
   mysql-dev \
   nodejs \
   yarn \
@@ -44,7 +45,7 @@ RUN bin/shakapacker \
   && yarn cache clean \
   && rm -rf node_modules tmp/cache/* /tmp/* yarn.lock app/ui/* spec/*
 
-FROM ruby:4.0.10-alpine
+FROM ruby:4.1.0-alpine
 
 ARG RAILS_ROOT=/usr/src/app
 
