@@ -5,6 +5,10 @@ import { MemoryRouter } from 'react-router'
 import { MockedProvider } from '@apollo/client/testing/react'
 import AppSwitcher from './AppSwitcher'
 import { GLOBAL_QUEUE_ENABLED } from '../../Sections/Queue/graphql/queue'
+// The pages these tests reach load lazily: imported here, with the test file, their lazy import finds them loaded
+// instead of taking seconds of the test's time on a busy machine
+import '../../Sections/Dashboard/DashboardPage/DashboardPage'
+import '../../Sections/Queue/QueuePage'
 
 // globalQueue is null while the global queue's flag is off. `answered` is called when the switcher gets the answer.
 const flag = (on, answered = () => {}) => ({
@@ -24,18 +28,17 @@ const renderAt = (path, mocks = [flag(false)]) => render(
 )
 
 describe('AppSwitcher', () => {
-  // The dashboard page loads lazily, and its first import takes several seconds on a busy machine
   it('sends the old /dashboard-next address to the dashboard', async () => {
     renderAt('/dashboard-next')
 
-    expect(await screen.findByText('Could not load the dashboard', {}, { timeout: 15000 })).toBeInTheDocument()
-  }, 20000)
+    expect(await screen.findByText('Could not load the dashboard')).toBeInTheDocument()
+  })
 
   it('serves the global queue at /queue while it is on', async () => {
     renderAt('/queue', [flag(true)])
 
     // The page loads lazily, then fails to load its data (no mocks)
-    expect(await screen.findByText('Could not load the print queue', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('Could not load the print queue')).toBeInTheDocument()
   })
 
   it('has no /queue while the global queue is off', async () => {

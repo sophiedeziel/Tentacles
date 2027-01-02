@@ -36,6 +36,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['app/ui/**/*.test.{js,jsx}'],
     setupFiles: ['app/ui/test/setup.js'],
-    css: true
+    css: true,
+    // The shared machine is often busy with other projects: a test that takes 2 s alone then takes 10 s or more
+    testTimeout: 30000
   }
 })

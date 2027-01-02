@@ -11,6 +11,7 @@ import {
   PRINTER_STATUS_CHANGED, SAVE_DASHBOARD, TYPE_POLICIES
 } from '../graphql/dashboard'
 import { ALL_OPTIONS, PRINTERS } from '../widgets/Printer/fixtures'
+import { heldLink, hold } from '../../../test/hold'
 
 const typed = (printer) => ({
   __typename: 'Printer',
@@ -54,18 +55,18 @@ const queuePush = {
 
 const renderPage = (
   data, monitorMock = { result: { data: { monitorHealthy: data.monitorHealthy } } }, queueDelay = 60000, mocks = [],
-  layoutDelay = 60000
+  layoutDelay = 60000, holds = []
 ) => render(
   <MockedProvider
     cache={new InMemoryCache({ possibleTypes: POSSIBLE_TYPES, typePolicies: TYPE_POLICIES })}
-    mocks={[
+    link={heldLink([
       { request: { query: DASHBOARD_PAGE }, result: { data } },
       { request: { query: MONITOR_HEALTHY }, ...monitorMock, maxUsageCount: 10 },
       { request: { query: PRINTER_STATUS_CHANGED }, result: { data: { printerStatusChanged: typed(PRINTERS.PAUSED) } }, delay: 60000 },
       { request: { query: DASHBOARD_CHANGED }, result: { data: { dashboardChanged: data.dashboard } }, delay: layoutDelay },
       { request: { query: PRINT_QUEUE_CHANGED }, result: { data: { printQueueChanged: queuePush } }, delay: queueDelay },
       ...mocks
-    ]}
+    ], ...holds)}
   >
     <DashboardPage />
   </MockedProvider>
@@ -99,8 +100,10 @@ describe('DashboardPage', () => {
   })
 
   it('refreshes a printer\'s queue fields when its queue changes', async () => {
-    renderPage(page(), undefined, 50)
+    const queueChange = hold(PRINT_QUEUE_CHANGED)
+    renderPage(page(), undefined, 0, [], 60000, [queueChange])
     expect(await screen.findByText('2 printers · 1 printing · 5 jobs queued')).toBeInTheDocument()
+    await queueChange.release()
     expect(await screen.findByText('2 printers · 1 printing · 4 jobs queued')).toBeInTheDocument()
     expect(screen.getByText('Up next: phone_stand.gcode')).toBeInTheDocument()
   })
@@ -127,21 +130,24 @@ describe('DashboardPage', () => {
     const save = (result, delay = 0) => ({
       request: { query: SAVE_DASHBOARD, variables: { sections } }, result: { data: { saveDashboard: result } }, delay
     })
-    const editPage = async (mocks, layoutDelay) => {
-      renderPage(page(), undefined, 60000, mocks, layoutDelay)
+    // `saving` and `layoutChange` hold the save's answer and the push of a layout saved elsewhere (by default: none)
+    const editPage = async (mocks, { saving, layoutChange } = {}) => {
+      renderPage(page(), undefined, 60000, mocks, layoutChange ? 0 : 60000, [saving, layoutChange].filter(Boolean))
       await userEvent.click(await screen.findByRole('button', { name: /Edit Dashboard/ }))
     }
 
     it('saves the draft on Done and leaves edit mode', async () => {
       const saved = page().dashboard
       saved.sections.push({ __typename: 'DashboardSection', id: '3', title: 'New Section', widgets: [] })
-      await editPage([save({ __typename: 'SaveDashboardPayload', dashboard: saved, errors: [] }, 200)])
+      const saving = hold(SAVE_DASHBOARD)
+      await editPage([save({ __typename: 'SaveDashboardPayload', dashboard: saved, errors: [] })], { saving })
       expect(screen.getByText(/Drag a widget and the dashboard rearranges/)).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Add Divider' }))
       expect(screen.getAllByRole('textbox', { name: 'Section name' }).map((input) => input.value)).toEqual(['Garage', 'New Section'])
       await userEvent.click(screen.getByRole('button', { name: 'Done' }))
       // The draft can't change while it saves
       expect(screen.getByRole('region', { name: 'Garage' }).closest('[inert]')).not.toBeNull()
+      await saving.release()
       expect(await screen.findByRole('button', { name: /Edit Dashboard/ })).toBeInTheDocument()
       expect(screen.getByText('New Section')).toBeInTheDocument()
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -176,9 +182,11 @@ describe('DashboardPage', () => {
     })
 
     it('keeps the draft when the layout changes elsewhere', async () => {
-      await editPage([], 300)
+      const layoutChange = hold(DASHBOARD_CHANGED)
+      await editPage([], { layoutChange })
       await userEvent.click(screen.getByRole('button', { name: 'Add Divider' }))
-      expect(await screen.findByText('Layout changed elsewhere', {}, { timeout: 3000 })).toBeInTheDocument()
+      await layoutChange.release()
+      expect(await screen.findByText('Layout changed elsewhere')).toBeInTheDocument()
       expect(screen.getAllByRole('textbox', { name: 'Section name' })).toHaveLength(2)
     })
 
@@ -191,13 +199,16 @@ describe('DashboardPage', () => {
     })
 
     it('says the layout changed elsewhere when another save lands during a save that fails', async () => {
+      const saving = hold(SAVE_DASHBOARD)
+      const layoutChange = hold(DASHBOARD_CHANGED)
       await editPage([{
         request: { query: SAVE_DASHBOARD, variables: { sections: sections.slice(0, 2) } },
-        result: { data: { saveDashboard: { __typename: 'SaveDashboardPayload', dashboard: null, errors: ['Try again'] } } },
-        delay: 1000
-      }], 500)
+        result: { data: { saveDashboard: { __typename: 'SaveDashboardPayload', dashboard: null, errors: ['Try again'] } } }
+      }], { saving, layoutChange })
       await userEvent.click(screen.getByRole('button', { name: 'Done' }))
-      expect(await screen.findByText("The layout wasn't saved", {}, { timeout: 3000 })).toBeInTheDocument()
+      await layoutChange.release()
+      await saving.release()
+      expect(await screen.findByText("The layout wasn't saved")).toBeInTheDocument()
       expect(screen.getByText('Layout changed elsewhere')).toBeInTheDocument()
     })
 
