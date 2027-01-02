@@ -17,6 +17,7 @@ import { PRINTERS } from '../../Dashboard/widgets/Printer/fixtures'
 import { GLOBAL_QUEUE_ENABLED, QUEUE_CHANGED } from '../../Queue/graphql/queue'
 import { PRINTER_QUEUE, SET_PRINTER_TAKES_JOBS } from './graphql/printerQueue'
 import { PLA_WHITE, printerQueue } from './printerQueueFixtures'
+import { fill } from '../../../test/fill'
 
 const { status } = PRINTERS.PRINTING
 const NO_SPECS = {
@@ -129,17 +130,15 @@ describe('PrinterDetails', () => {
 
   it('saves only the changed fields, without the blank password', async () => {
     renderPage([updated({ uri: 'http://192.168.1.22' }, { uri: 'http://192.168.1.22' })])
-    await userEvent.clear(await screen.findByLabelText('Address'))
-    await userEvent.type(field('Address'), 'http://192.168.1.22')
+    await fill(await screen.findByLabelText('Address'), 'http://192.168.1.22')
     await save()
-    expect(await screen.findByText('Changes saved', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('Changes saved')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Save Changes/ })).toBeDisabled()
-  }, 15000)
+  })
 
   it('asks for a full address instead of saving one without a scheme', async () => {
     renderPage()
-    await userEvent.clear(await screen.findByLabelText('Address'))
-    await userEvent.type(field('Address'), '192.168.1.22')
+    await fill(await screen.findByLabelText('Address'), '192.168.1.22')
     await save()
     expect(await screen.findByText('Enter a full address, e.g. http://192.168.1.42')).toBeInTheDocument()
     expect(screen.queryByText('Changes saved')).not.toBeInTheDocument()
@@ -355,7 +354,7 @@ describe('PrinterDetails', () => {
       await screen.findByRole('heading', { name: 'About This Printer' })
       expect(field('Model')).toHaveValue('')
       expect(volume('Width (X)')).toHaveValue('')
-      await userEvent.type(field('Model'), 'Ender 5 Plus')
+      await fill(field('Model'), 'Ender 5 Plus')
       await pick('Materials', 'PLA')
       await save()
       expect(await screen.findByText('Changes saved')).toBeInTheDocument()
@@ -472,7 +471,7 @@ describe('PrinterDetails with the global queue on', () => {
     expect(screen.queryByText('Changes saved')).not.toBeInTheDocument()
     expect(screen.queryByText(/Could not save/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Save Changes/ })).toBeEnabled()
-  }, 15000)
+  })
 
   it('shows the form once it knows the queue is on, so its fields never move under the person typing', async () => {
     // The printer answers first: shown in the layout for the queue off, the form would then move to the queue's,

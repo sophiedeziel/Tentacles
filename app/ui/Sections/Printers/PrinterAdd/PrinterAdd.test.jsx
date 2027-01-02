@@ -11,6 +11,8 @@ import {
   ADD_NETWORK_PRINTERS, ADD_PRINTER, CANCEL_PRINTER_APP_KEY_REQUEST, IDENTIFY_PRINTER, PRINTER_APP_KEY_CHANGED,
   REQUEST_PRINTER_APP_KEY
 } from './graphql/add'
+import { heldLink, hold } from '../../../test/hold'
+import { fill } from '../../../test/fill'
 
 const scan = (entries) => ({ data: { networkPrinters: entries.map(([address, printer]) => ({
   __typename: 'NetworkPrinter', address, url: `http://${address}/`, printer: printer ? { __typename: 'Printer', ...printer } : null
@@ -29,6 +31,7 @@ const REQUEST = {
   },
   maxUsageCount: 3
 }
+// The approval's push: after `delay` ms, at once when it is held (by default: never during the test)
 const pushed = (request, delay = 60000) => ({
   request: { query: PRINTER_APP_KEY_CHANGED, variables: { id: 'r1' } }, result: { data: { printerAppKeyChanged: request } }, delay
 })
@@ -45,8 +48,8 @@ function Search () {
   return <output aria-label="search">{useLocation().search}</output>
 }
 
-const renderPage = (mocks = [], path = '/printers/add') => render(
-  <MockedProvider mocks={[{ request: { query: ADD_NETWORK_PRINTERS }, result: SCAN }, ...mocks]}>
+const renderPage = (mocks = [], path = '/printers/add', holds = []) => render(
+  <MockedProvider link={heldLink([{ request: { query: ADD_NETWORK_PRINTERS }, result: SCAN }, ...mocks], ...holds)}>
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/printers/add" element={<><PrinterAdd /><Search /></>} />
@@ -79,7 +82,8 @@ describe('PrinterAdd', () => {
   it('opens OctoPrint in the Connect click, waits for the approval, then opens the new printer', async () => {
     const tab = { opener: window, closed: false, close: vi.fn(), location: { href: '' }, document: { body: {} } }
     window.open.mockReturnValue(tab)
-    renderPage([REQUEST, pushed(appKeyRequest('ADDED', { __typename: 'Printer', id: '9', name: 'Ender 3 V2' }), 200)])
+    const approval = hold(PRINTER_APP_KEY_CHANGED)
+    renderPage([REQUEST, pushed(appKeyRequest('ADDED', { __typename: 'Printer', id: '9', name: 'Ender 3 V2' }), 0)], undefined, [approval])
     await userEvent.click(await screen.findByRole('button', { name: 'Connect 192.168.1.57' }))
 
     await screen.findByText('Waiting for you to approve Tentacles in OctoPrint')
@@ -91,6 +95,7 @@ describe('PrinterAdd', () => {
     expect(within(waiting).getByRole('button', { name: 'Cancel Request' })).toBeInTheDocument()
     expect(currentStep()).toBe('Approve in OctoPrint')
 
+    await approval.release()
     expect(await screen.findByText('Printer page 9')).toBeInTheDocument()
   })
 
@@ -111,7 +116,8 @@ describe('PrinterAdd', () => {
   })
 
   it('starts the approval of ?connect= once without a pop-up, and drops the parameter', async () => {
-    renderPage([REQUEST, pushed(appKeyRequest('DENIED'), 500)], '/printers/add?connect=192.168.1.57')
+    const denial = hold(PRINTER_APP_KEY_CHANGED)
+    renderPage([REQUEST, pushed(appKeyRequest('DENIED'), 0)], '/printers/add?connect=192.168.1.57', [denial])
     expect(await screen.findByText('Waiting for you to approve Tentacles in OctoPrint')).toBeInTheDocument()
     expect(screen.getByLabelText('search')).toHaveTextContent(/^$/)
     expect(window.open).not.toHaveBeenCalled()
@@ -122,6 +128,7 @@ describe('PrinterAdd', () => {
     expect(window.open).toHaveBeenCalledWith('http://192.168.1.57/', '_blank', 'noopener,noreferrer')
     expect(screen.getByRole('button', { name: 'Open OctoPrint Again' })).not.toHaveClass('ant-btn-primary')
 
+    await denial.release()
     expect(await screen.findByText(/OctoPrint did not approve Tentacles/)).toBeInTheDocument()
     expect(requested).toEqual(['192.168.1.57'])
   })
@@ -148,7 +155,7 @@ describe('PrinterAdd', () => {
     await userEvent.click(screen.getByText('PrusaLink'))
     expect(screen.getByLabelText('Username')).toHaveValue('maker')
     expect(screen.getByText('Shown on the printer: Settings, Network, PrusaLink')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Address'), 'http://192.168.1.42')
+    await fill(screen.getByLabelText('Address'), 'http://192.168.1.42')
     await userEvent.type(screen.getByLabelText('Password'), 'pass')
     expect(screen.getByRole('button', { name: 'Add Printer' })).toBeDisabled()
 
@@ -162,7 +169,7 @@ describe('PrinterAdd', () => {
 
   it('asks for a full address before testing the connection (the API only takes absolute URLs)', async () => {
     renderPage()
-    await userEvent.type(screen.getByLabelText('OctoPrint address'), '192.168.1.99')
+    await fill(screen.getByLabelText('OctoPrint address'), '192.168.1.99')
     await userEvent.type(screen.getByLabelText('API key'), 'key')
     await userEvent.click(screen.getByRole('button', { name: 'Test Connection' }))
     expect(await screen.findByText('Enter a full address, e.g. http://octopi.local')).toBeInTheDocument()
@@ -174,7 +181,7 @@ describe('PrinterAdd', () => {
       request: { query: IDENTIFY_PRINTER, variables },
       result: { errors: [new GraphQLError('Could not reach http://192.168.1.99', { extensions: { code: 'UNREACHABLE' } })] }
     }])
-    await userEvent.type(screen.getByLabelText('OctoPrint address'), 'http://192.168.1.99')
+    await fill(screen.getByLabelText('OctoPrint address'), 'http://192.168.1.99')
     await userEvent.type(screen.getByLabelText('API key'), 'key')
     await userEvent.click(screen.getByRole('button', { name: 'Test Connection' }))
     expect(await screen.findByText('Printer not reachable')).toBeInTheDocument()

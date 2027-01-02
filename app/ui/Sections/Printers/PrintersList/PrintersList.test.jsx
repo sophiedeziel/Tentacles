@@ -11,6 +11,7 @@ import { FLEET_PAGE, NETWORK_PRINTERS, REMOVE_PRINTER, SET_PRINTER_FAVORITE } fr
 import { POSSIBLE_TYPES, PRINT_QUEUE_CHANGED, PRINTER_STATUS_CHANGED, TYPE_POLICIES } from '../../Dashboard/graphql/dashboard'
 import { ACTIONS } from '../../Dashboard/graphql/actions'
 import { PRINTERS, UNREACHABLE } from '../../Dashboard/widgets/Printer/fixtures'
+import { heldLink, hold } from '../../../test/hold'
 
 const typed = (printer, { favorite = false, brand = null, model = null } = {}) => ({
   __typename: 'Printer',
@@ -39,14 +40,15 @@ const network = (entries) => ({ networkPrinters: entries.map(([address, printer]
 })) })
 const later = { delay: 60000 }
 
-const renderPage = (printers = FLEET, mocks = [], { statusPush = later } = {}) => render(
-  <MockedProvider cache={new InMemoryCache({ possibleTypes: POSSIBLE_TYPES, typePolicies: TYPE_POLICIES })} mocks={[
+// `statusPush` holds the push of a new status for Ender 3 V2 (by default: none)
+const renderPage = (printers = FLEET, mocks = [], { statusPush } = {}) => render(
+  <MockedProvider cache={new InMemoryCache({ possibleTypes: POSSIBLE_TYPES, typePolicies: TYPE_POLICIES })} link={heldLink([
     { request: { query: FLEET_PAGE }, result: { data: { printers } }, maxUsageCount: 2 },
     { request: { query: NETWORK_PRINTERS }, result: { data: network([['192.168.1.57'], ['192.168.1.4', '4']]) } },
-    { request: { query: PRINTER_STATUS_CHANGED }, result: { data: { printerStatusChanged: typed({ ...PRINTERS.ERROR, status: { ...PRINTERS.ERROR.status, errorText: 'Thermal runaway' } }) } }, ...statusPush },
+    { request: { query: PRINTER_STATUS_CHANGED }, result: { data: { printerStatusChanged: typed({ ...PRINTERS.ERROR, status: { ...PRINTERS.ERROR.status, errorText: 'Thermal runaway' } }) } }, delay: statusPush ? 0 : 60000 },
     { request: { query: PRINT_QUEUE_CHANGED }, result: { data: { printQueueChanged: null } }, ...later },
     ...mocks
-  ]}>
+  ], ...(statusPush ? [statusPush] : []))}>
     <MemoryRouter initialEntries={['/printers/manage']}><PrintersList /></MemoryRouter>
   </MockedProvider>
 )
@@ -197,7 +199,10 @@ describe('PrintersList', () => {
   })
 
   it('updates a row when its printer pushes a new status', async () => {
-    renderPage(FLEET, [], { statusPush: { delay: 50 } })
+    const statusPush = hold(PRINTER_STATUS_CHANGED)
+    renderPage(FLEET, [], { statusPush })
+    expect(await screen.findByText('Configured Printers')).toBeInTheDocument()
+    await statusPush.release()
     expect(await screen.findByText('Thermal runaway')).toBeInTheDocument()
   })
 

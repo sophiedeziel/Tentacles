@@ -11,6 +11,8 @@ import {
   CLEAR_LOADED_FILAMENT, LOADED_FILAMENT, LOADED_FILAMENT_CHANGED, SET_LOADED_FILAMENT
 } from './graphql/loadedFilament'
 import { POSSIBLE_TYPES, TYPE_POLICIES } from '../../Dashboard/graphql/dashboard'
+import { heldLink, hold } from '../../../test/hold'
+import { fill } from '../../../test/fill'
 
 const HOUR = 60 * 60 * 1000
 const MATERIALS = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PC', 'PA', 'PVA', 'HIPS']
@@ -40,10 +42,10 @@ const setMock = (input, result, delay = 20) => ({
   delay
 })
 
-const renderCard = ({ loaded = [], materials = [], mocks = [], push = pushed([]), demand } = {}) => {
+const renderCard = ({ loaded = [], materials = [], mocks = [], push = pushed([]), demand, holds = [] } = {}) => {
   const cache = new InMemoryCache({ possibleTypes: POSSIBLE_TYPES, typePolicies: TYPE_POLICIES })
   render(
-    <MockedProvider cache={cache} mocks={[cardMock(loaded, materials), push, ...mocks]}>
+    <MockedProvider cache={cache} link={heldLink([cardMock(loaded, materials), push, ...mocks], ...holds)}>
       <App><LoadedFilament printerId="1" demand={demand} /></App>
     </MockedProvider>
   )
@@ -127,11 +129,13 @@ describe('LoadedFilament', () => {
   })
 
   it('disables the fields and Update while saving, then says so and shows the saved filament untouched', async () => {
+    const saving = hold(SET_LOADED_FILAMENT)
     renderCard({
       loaded: [filament('PLA', 'Black')],
       mocks: [setMock({ material: 'PETG', colour: 'grey ' }, payload('SetLoadedFilamentPayload', [
         filament('PETG', 'grey', new Date().toISOString())
-      ]), 1000)] // long enough to check the saving state on a busy machine
+      ]))],
+      holds: [saving]
     })
     await loadedCard()
     await pick('PETG')
@@ -144,14 +148,15 @@ describe('LoadedFilament', () => {
     expect(colour()).toBeDisabled()
     expect(material()).toBeDisabled()
 
-    expect(await screen.findByText('Filament updated', {}, { timeout: 5000 })).toBeInTheDocument()
+    await saving.release()
+    expect(await screen.findByText('Filament updated')).toBeInTheDocument()
     expect(colour()).toHaveValue('grey') // as the server saved it
     expect(shownMaterial()).toHaveTextContent('PETG')
     expect(screen.getByText('Updated just now')).toBeInTheDocument()
     expect(updateButton()).toBeDisabled()
     expect(colour()).toBeEnabled()
     expect(screen.queryByText(/in another window/)).not.toBeInTheDocument()
-  }, 15000)
+  })
 
   it('shows what the server refused under its field, and keeps the values', async () => {
     const tooLong = 'x'.repeat(41)
@@ -162,8 +167,7 @@ describe('LoadedFilament', () => {
       ]))]
     })
     await loadedCard()
-    await userEvent.clear(colour())
-    await userEvent.type(colour(), tooLong)
+    await fill(colour(), tooLong)
     await userEvent.click(updateButton())
 
     expect(await screen.findByText('Colour is too long (maximum is 40 characters)')).toBeInTheDocument()

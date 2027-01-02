@@ -15,6 +15,7 @@ import {
 import { ACTIONS } from '../Dashboard/graphql/actions'
 import { POSSIBLE_TYPES, PRINT_QUEUE_CHANGED, PRINTER_STATUS_CHANGED, TYPE_POLICIES } from '../Dashboard/graphql/dashboard'
 import { BATCH, HELD, KOBRA, MINI, MK4, print, printOnBed, queue, waitingJob } from './fixtures'
+import { heldLink, hold } from '../../test/hold'
 
 const later = { delay: 60000 }
 const always = { maxUsageCount: Number.POSITIVE_INFINITY }
@@ -26,14 +27,14 @@ const pageMocks = (pages) => pages.map((globalQueue, index) => ({
   ...(index === pages.length - 1 ? always : {})
 }))
 
-const renderPage = (pages, mocks = []) => render(
-  <MockedProvider cache={new InMemoryCache({ possibleTypes: POSSIBLE_TYPES, typePolicies: TYPE_POLICIES })} mocks={[
+const renderPage = (pages, mocks = [], holds = []) => render(
+  <MockedProvider cache={new InMemoryCache({ possibleTypes: POSSIBLE_TYPES, typePolicies: TYPE_POLICIES })} link={heldLink([
     ...pageMocks(Array.isArray(pages) ? pages : [pages]),
     { request: { query: PRINTER_STATUS_CHANGED }, result: { data: { printerStatusChanged: MK4 } }, ...later },
     { request: { query: PRINT_QUEUE_CHANGED }, result: { data: { printQueueChanged: null } }, ...later },
     { request: { query: QUEUE_CHANGED }, result: { data: { queueChanged: { __typename: 'QueueChange', dispatchPaused: false } } }, ...later },
     ...mocks
-  ]}>
+  ], ...holds)}>
     <MemoryRouter initialEntries={['/queue']}><QueuePage /><CurrentPath /></MemoryRouter>
   </MockedProvider>
 )
@@ -108,8 +109,9 @@ describe('reordering the Waiting rows', () => {
   }
 
   it('moves the row at once, then sends movePrintJob with the row it now sits above', async () => {
-    const move = mutation(MOVE_PRINT_JOB, 'movePrintJob', { id: '11', beforeId: '13' }, { delay: 100 })
-    renderPage([queue(), reordered(['12', '11', '13'])], [move.mock])
+    const move = mutation(MOVE_PRINT_JOB, 'movePrintJob', { id: '11', beforeId: '13' })
+    const moving = hold(MOVE_PRINT_JOB)
+    renderPage([queue(), reordered(['12', '11', '13'])], [move.mock], [moving])
     await loaded()
     expect(order()).toEqual(['11', '12', '13'])
 
@@ -117,13 +119,15 @@ describe('reordering the Waiting rows', () => {
 
     expect(order()).toEqual(['12', '11', '13'])
     expect(within(row('Waiting', '11')).getAllByRole('cell')[1]).toHaveTextContent('2')
+    await moving.release()
     await waitFor(() => expect(move.sent).toEqual([{ id: '11', beforeId: '13' }]))
     await waitFor(() => expect(order()).toEqual(['12', '11', '13']))
   })
 
   it('keeps a moved row in its place while another row is dragged, even when the move answered meanwhile', async () => {
-    const move = mutation(MOVE_PRINT_JOB, 'movePrintJob', { id: '11', beforeId: '13' }, { delay: 100 })
-    renderPage([queue(), reordered(['12', '11', '13'])], [move.mock])
+    const move = mutation(MOVE_PRINT_JOB, 'movePrintJob', { id: '11', beforeId: '13' })
+    const moving = hold(MOVE_PRINT_JOB)
+    renderPage([queue(), reordered(['12', '11', '13'])], [move.mock], [moving])
     await loaded()
 
     await moveDown('phone_stand.gcode', 1)
@@ -131,6 +135,7 @@ describe('reordering the Waiting rows', () => {
     screen.getByRole('button', { name: 'Drag lid.gcode' }).focus()
     await userEvent.keyboard(' ')
     await waitFor(() => expect(move.sent).toHaveLength(1))
+    await moving.release()
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
     expect(order()).toEqual(['12', '11', '13'])
 
@@ -140,13 +145,15 @@ describe('reordering the Waiting rows', () => {
 
   it('puts the row back and says why when the server refuses the move', async () => {
     const move = mutation(MOVE_PRINT_JOB, 'movePrintJob', { id: '11', beforeId: '13' }, {
-      errors: refused('lid.gcode is no longer in the queue'), delay: 100
+      errors: refused('lid.gcode is no longer in the queue')
     })
-    renderPage(queue(), [move.mock])
+    const moving = hold(MOVE_PRINT_JOB)
+    renderPage(queue(), [move.mock], [moving])
     await loaded()
 
     await moveDown('phone_stand.gcode', 1)
     expect(order()).toEqual(['12', '11', '13'])
+    await moving.release()
 
     expect(await screen.findByText('lid.gcode is no longer in the queue')).toBeInTheDocument()
     await waitFor(() => expect(order()).toEqual(['11', '12', '13']))
