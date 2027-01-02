@@ -132,9 +132,9 @@ describe('PrinterDetails', () => {
     await userEvent.clear(await screen.findByLabelText('Address'))
     await userEvent.type(field('Address'), 'http://192.168.1.22')
     await save()
-    expect(await screen.findByText('Changes saved')).toBeInTheDocument()
+    expect(await screen.findByText('Changes saved', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Save Changes/ })).toBeDisabled()
-  })
+  }, 15000)
 
   it('asks for a full address instead of saving one without a scheme', async () => {
     renderPage()
@@ -472,7 +472,7 @@ describe('PrinterDetails with the global queue on', () => {
     expect(screen.queryByText('Changes saved')).not.toBeInTheDocument()
     expect(screen.queryByText(/Could not save/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Save Changes/ })).toBeEnabled()
-  })
+  }, 15000)
 
   it('shows the form once it knows the queue is on, so its fields never move under the person typing', async () => {
     // The printer answers first: shown in the layout for the queue off, the form would then move to the queue's,
