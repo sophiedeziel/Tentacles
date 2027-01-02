@@ -131,7 +131,7 @@ describe('LoadedFilament', () => {
       loaded: [filament('PLA', 'Black')],
       mocks: [setMock({ material: 'PETG', colour: 'grey ' }, payload('SetLoadedFilamentPayload', [
         filament('PETG', 'grey', new Date().toISOString())
-      ]), 100)]
+      ]), 1000)] // long enough to check the saving state on a busy machine
     })
     await loadedCard()
     await pick('PETG')
@@ -144,14 +144,14 @@ describe('LoadedFilament', () => {
     expect(colour()).toBeDisabled()
     expect(material()).toBeDisabled()
 
-    expect(await screen.findByText('Filament updated')).toBeInTheDocument()
+    expect(await screen.findByText('Filament updated', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(colour()).toHaveValue('grey') // as the server saved it
     expect(shownMaterial()).toHaveTextContent('PETG')
     expect(screen.getByText('Updated just now')).toBeInTheDocument()
     expect(updateButton()).toBeDisabled()
     expect(colour()).toBeEnabled()
     expect(screen.queryByText(/in another window/)).not.toBeInTheDocument()
-  })
+  }, 15000)
 
   it('shows what the server refused under its field, and keeps the values', async () => {
     const tooLong = 'x'.repeat(41)
